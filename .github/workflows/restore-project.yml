@@ -1,0 +1,34 @@
+name: Restore project files
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract verified project archive and commit files
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          with zipfile.ZipFile('uberclone-project.zip') as archive:
+              files = archive.infolist()
+              assert len(files) == 65, 'Unexpected archive file count'
+              assert archive.testzip() is None, 'Archive integrity check failed'
+              for info in files:
+                  path = pathlib.PurePosixPath(info.filename)
+                  assert not path.is_absolute() and '..' not in path.parts
+                  assert path.parts[0] in ('Backend', 'frontend', 'README.md', '.gitignore')
+              archive.extractall('.')
+          print('Extracted 65 verified files.')
+          PY
+          git config user.name "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git rm -- uberclone-project.zip
+          git add -- Backend frontend README.md .gitignore
+          git diff --cached --stat
+          git commit -m "Upload complete UberClone project"
+          git push origin HEAD:main
